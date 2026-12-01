@@ -100,7 +100,7 @@ Six generic steps became seven concrete ones, all derived from the row's own rec
   dossier.json (the grader runs the program twice and requires the same bytes).
 - grade-local: not available for this competition (see above); no local score exists.
 
-## Screenshots — FALLBACK, ACTION NEEDED BEFORE SUBMITTING
+## Screenshots — FIXED 2026-12-01 by the main agent
 
 `screenshots/` still holds the **starter's** captures (1440×900, 137–219 KB, gate-valid),
 which show the radar-1 page: same layout shell (board table, detail drawer, filtered
@@ -125,3 +125,11 @@ judge criterion 1 weighs screenshots and code agreeing.
 - Category multiples for one-peer categories (Risk Curators ≈ 0.48 from a single peer)
   rest mostly on the global median by design, but they are still the board's least
   certain prices; the peer count is printed on every row so readers can discount them.
+
+## Screenshot fix (main agent, 2026-12-01)
+
+Re-rendered all three screenshots from this entry's own dashboard (out/dashboard/index.html)
+with a local Chrome (Puppeteer) at 1440x900: 1-board.png (board), 2-detail.png
+(#p=steakhouse-financial, detail drawer with factor breakdown and farm plan),
+3-filtered.png (#category=Dexs, 21 rows). Copied into screenshots/, re-ran main.ts:
+board.json and dossier.json are byte-identical across two consecutive runs.
