@@ -1,4 +1,4 @@
-// Token Radar's dashboard (radar-2). It reads window.RADAR (written beside dashboard/ by main.ts)
+// Token Radar's dashboard (radar-3). It reads window.RADAR (written beside dashboard/ by main.ts)
 // and renders the ranked board, a filterable table (search, category, chain, watchlist-only), a
 // per-protocol detail drawer with the model's own factors and the protocol's farm plan. No network:
 // every byte it shows is in data.js.
@@ -28,7 +28,7 @@
     if (days >= 365) return (days / 365).toFixed(1) + 'y';
     return Math.max(0, Math.round(days)) + 'd';
   }
-  // The radar-2 model in one function: the page recomputes a row from the snapshot figures and
+  // The radar-3 model in one function: the page recomputes a row from the snapshot figures and
   // checks the number board.json carries, so the page's code and the board's data are visibly the
   // same arithmetic. Category multiples are data (computed by main.ts from the live peers), the
   // rest is this formula.
@@ -94,8 +94,8 @@
     if (c.indexOf('cdp') >= 0) return 'Deposit $' + capital + ' of ETH or a liquid staking token as collateral in ' + name + ' on ' + chain + ', mint a small amount of its stablecoin against it and keep the debt open.';
     if (c.indexOf('lend') >= 0 || c.indexOf('collateral') >= 0) return 'Supply $' + capital + ' of USDC to ' + name + ' on ' + chain + ', then borrow a small amount against it and repay, so both sides of the market see the wallet.';
     if (c.indexOf('dex') >= 0) return 'Provide $' + capital + " of liquidity to " + name + "'s most active pool on " + chain + ", split evenly between the pool's two assets, and keep the position open.";
-    if (c.indexOf('canonical bridge') >= 0 || c.indexOf('cross chain') >= 0) return 'Bridge $' + capital + ' of USDC from Ethereum to ' + chain + ' through ' + name + ', then use the bridged funds in one app on the far side.';
-    if (c.indexOf('bridge') >= 0) return 'Bridge $' + capital + ' of USDC to ' + chain + ' through ' + name + ' and use the bridged funds in its app instead of bridging straight back.';
+    if (c.indexOf('canonical bridge') >= 0 || c.indexOf('cross chain') >= 0) return 'Use ' + name + ", the chain's canonical bridge, to move $" + capital + ' of USDC to the far side, then use the bridged funds in one app there instead of bridging straight back.';
+    if (c.indexOf('bridge') >= 0) return 'Bridge $' + capital + ' of USDC through ' + name + ' to the far side and use the bridged funds in its app instead of bridging straight back.';
     if (c.indexOf('liquid staking') >= 0 || c.indexOf('restak') >= 0) return 'Stake $' + capital + " of the chain's native staking asset through " + name + ' on ' + chain + ' and hold the liquid receipt token in the same wallet.';
     if (c.indexOf('staking') >= 0) return 'Stake $' + capital + " of the chain's staking asset through " + name + ' and keep the staking receipt.';
     if (c.indexOf('perpetual') >= 0 || c.indexOf('derivative') >= 0) return 'Deposit $' + capital + ' of USDC as margin on ' + name + ' and open one small hedged trade a week, keeping total volume modest and regular.';
@@ -270,12 +270,15 @@
       var growth = r.change_7d === null ? 'n/a' : fmtPct(r.change_7d);
       var growthClass = r.change_7d === null ? '' : r.change_7d >= 0 ? 'pos' : 'neg';
       var tr = el('tr', {
+        class: r.rank <= 3 ? 'top-row' : null,
         'data-selected': state.selected === r.slug ? 'true' : 'false',
         tabindex: '0',
         onclick: function () { openDetail(r.slug); },
         onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(r.slug); } }
       },
-        el('td', { class: 'num', text: String(r.rank) }),
+        el('td', { class: 'num' }, r.rank <= 3
+          ? el('span', { class: 'rank-pill', text: String(r.rank) })
+          : String(r.rank)),
         el('td', null, el('div', { class: 'name' },
           el('b', { text: r.name + (WL.has(r.slug) ? ' *' : '') }),
           el('span', { class: 'sub', text: (r.category || 'Other') + ' on ' + (r.chains && r.chains.length ? r.chains.slice(0, 2).join(', ') : 'an unnamed chain') })
@@ -339,12 +342,12 @@
     var m = DATA.model;
     var top = DATA.multiples.slice(0, 10);
     return el('section', { class: 'panel model' },
-      el('h2', { text: 'How implied value is computed (radar-2)' }),
+      el('h2', { text: 'How implied value is computed (radar-3)' }),
       el('p', { class: 'sub', text: 'Every row is scored by one function of the snapshot figures. No protocol name is special-cased, and no row is hand-picked. The price anchor is the market itself: what live tokens in the same category already trade at, per dollar of TVL.' }),
       el('div', { class: 'formula' },
         'implied = round( tvl_usd x category_multiple x (1 + clamp(change_7d, ' + m.growth_floor + ', ' + m.growth_cap + ') / 100 x ' + m.growth_weight + ') x (' + m.maturity_base + ' + ' + m.maturity_range + ' x (1 - exp(-age_days / ' + m.maturity_tau_days + '))) x (1 + ' + m.breadth_per_chain + ' x min(chains - 1, ' + m.breadth_max_extra_chains + ')) )'
       ),
-      el('p', { class: 'sub', text: 'A category multiple is the median market-cap / TVL of the snapshot\'s live-token protocols in that category, shrunk toward the snapshot-wide median of ' + DATA.global_multiple.toFixed(2) + 'x by the peer count (shrinkage k = ' + m.shrink_k + ', rising by 2 for each peer short of three), so a category with one or two peers cannot swing the board. Growth moves a value by at most +45% or -22.5%: one week is a signal, not a verdict. Maturity saturates: years with no token count for more than months, but not without limit. Breadth credits a protocol live on many chains with at most +18%.' }),
+      el('p', { class: 'sub', text: 'A category multiple is the median market-cap / TVL of the snapshot\'s live-token protocols in that category, shrunk toward the snapshot-wide median of ' + DATA.global_multiple.toFixed(2) + 'x by the peer count (shrinkage k = ' + m.shrink_k + ', rising by ' + m.shrink_small_n_penalty + ' for each peer short of three). Peer ratios are winsorized at ' + m.peer_ratio_cap + 'x, and a category priced by fewer than three peers may not claim more than ' + m.small_n_multiple_cap_x + 'x the snapshot-wide median, so one rich peer cannot price a whole category or put its members at the top of the board. Growth moves a value by at most +45% or -22.5%: one week is a signal, not a verdict. Maturity saturates: years with no token count for more than months, but not without limit. Breadth credits a protocol live on many chains with at most +18%.' }),
       el('div', { class: 'mults' }, top.map(function (x) {
         return el('div', { class: 'mult' }, el('span', { text: (x.category || 'Other') }), el('b', { class: 'num', text: x.multiple.toFixed(2) + 'x' }), el('span', { class: 'sub', text: x.peers + ' live peers' }));
       }))

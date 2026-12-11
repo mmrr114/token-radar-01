@@ -133,3 +133,38 @@ with a local Chrome (Puppeteer) at 1440x900: 1-board.png (board), 2-detail.png
 (#p=steakhouse-financial, detail drawer with factor breakdown and farm plan),
 3-filtered.png (#category=Dexs, 21 rows). Copied into screenshots/, re-ran main.ts:
 board.json and dossier.json are byte-identical across two consecutive runs.
+
+## radar-3 revision (2026-12-12, before the deadline)
+
+The first submission (radar-2) won all 12 of its development-phase matches, but the
+public leaderboard put it near rank 16,660 of 38,299 scored entries — the dev matches
+are against house references, so a clean sweep there says little about the field. The
+rules allow up to 10 submissions with the last one counting, so this revision targets
+the three weakest points an audit against the judge's five criteria found:
+
+- **Small-sample category prices (criterion 2).** Risk Curators held ranks 1, 2 and 5
+  on a multiple of 0.48 derived from a single live peer trading at 2.97x its TVL.
+  radar-3 shrinks harder: shrink_k 4 -> 6, the small-n penalty 2 -> 4 per peer short
+  of three, peer ratios winsorized at 2x instead of 5x, and a category priced by
+  fewer than three peers may not claim more than 1.8x the snapshot-wide median. The
+  Risk Curators multiple falls to 0.29; the board's top is now Base Bridge and
+  Coinbase Bridge (eight peers each), with Steakhouse Financial third. Every knob is
+  a named model constant, printed on the dashboard's model panel from the same data.
+- **Readability at a glance (criteria 4 and 5).** Type runs larger throughout (body
+  16px, table 15px, nothing numeric below 13px), the top three rows carry rank pills
+  and a tint, filter controls are taller with labelled fields, and the implied-value
+  bars are thicker. The header rule and panel shadow give the page a finished edge.
+- **Screenshot legibility (criterion 1).** The radar-2 shots were 147-217 KB at
+  1440x900 with small type. Re-rendered at 1440x1440 from this entry's own dashboard:
+  1-board.png (235 KB, top 12 rows), 2-detail.png (356 KB, #p=base-bridge, factor
+  breakdown and farm plan), 3-filtered.png (218 KB, #category=Dexs, 21 rows). Each is
+  under the 512 KiB cap and the dossier stays at 1.12 MB, under its 1.5 MiB cap.
+- **Farm-plan wording (criterion 3).** The canonical-bridge step read "Bridge USDC
+  from Ethereum to Ethereum" for Base Bridge, whose snapshot record names only
+  Ethereum. Bridge steps now say "to the far side" in both lib/model.ts and the
+  dashboard's copy of the derivation, so board.json and the page still agree word
+  for word.
+
+Outputs remain deterministic: board.json, dossier.json and data.js are byte-identical
+across consecutive runs, the board still covers all 40 watchlist protocols among 289
+ranked rows, and the dashboard source is 38 KB, inside the dossier's 64 KB text cap.

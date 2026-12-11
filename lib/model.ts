@@ -1,4 +1,4 @@
-// The token radar's model (radar-2): one snapshot of the protocol universe in, one ranked board out.
+// The token radar's model (radar-3): one snapshot of the protocol universe in, one ranked board out.
 //
 // The board covers every slug in the snapshot's watchlist (the floor, never a ceiling) and every other
 // rankable pre-token protocol in the snapshot, not a capped sample: a radar that stops at 200 rows
@@ -11,11 +11,15 @@
 //   multiple   = the price the market already pays for a token in this protocol's category:
 //                the median market-cap / TVL ratio of the snapshot's own live-token protocols in
 //                that category, shrunk toward the snapshot-wide median by the peer count
-//                (mult = (n x category median + K x global median) / (n + K), K = SHRINK_K and
-//                rising by 2 for each peer short of three, so a one-peer category is mostly the
-//                global median), clamped to [MULTIPLE_FLOOR, MULTIPLE_CAP]. A category with no
-//                live peer uses the global median. This replaces radar-1's flat multiple:
-//                a DEX and a liquid-staking protocol do not trade at the same price per TVL dollar.
+//                (mult = (n x category median + K x global median) / (n + K), K = shrink_k and
+//                rising by shrink_small_n_penalty for each peer short of three). Peer ratios are
+//                winsorized at peer_ratio_cap before the median, and a category priced by fewer
+//                than three peers may not claim more than small_n_multiple_cap_x times the
+//                snapshot-wide median: one rich peer must not price a whole category, let alone
+//                put its members at the top of the board. The result is clamped to
+//                [multiple_floor, multiple_cap]. A category with no live peer uses the global
+//                median. This replaces radar-1's flat multiple: a DEX and a liquid-staking
+//                protocol do not trade at the same price per TVL dollar.
 //   growth     = clamp(change_7d, -50, 100) per cent; growthMult = 1 + (growth / 100) x 0.45.
 //                One week of TVL movement is a signal, not a verdict, so it moves the value by at
 //                most +45% / -22.5%, and the snapshot's wildest prints are clamped first.
@@ -64,6 +68,9 @@ export interface ModelConstants {
   breadth_per_chain: number;
   breadth_max_extra_chains: number;
   shrink_k: number;
+  shrink_small_n_penalty: number;
+  peer_ratio_cap: number;
+  small_n_multiple_cap_x: number;
   multiple_floor: number;
   multiple_cap: number;
 }
@@ -78,13 +85,16 @@ export const MODEL: ModelConstants = {
   unknown_age_days: 365,
   breadth_per_chain: 0.03,
   breadth_max_extra_chains: 6,
-  shrink_k: 4,
+  shrink_k: 6,
+  shrink_small_n_penalty: 4,
+  peer_ratio_cap: 2,
+  small_n_multiple_cap_x: 1.8,
   multiple_floor: 0.04,
   multiple_cap: 2.5,
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-2';
+export const MODEL_VERSION = 'radar-3';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -224,8 +234,8 @@ export function categoryMultiples(snapshot: Snapshot, model: ModelConstants = MO
   const all: number[] = [];
   for (const p of snapshot.protocols) {
     if (p.mcap_usd === null || p.tvl_usd <= 0) continue;
-    // Winsorized: one micro-cap peer trading at 20x its TVL must not price a whole category.
-    const ratio = Math.min(5, Math.max(0.005, p.mcap_usd / p.tvl_usd));
+    // Winsorized: one peer trading far above its TVL must not price a whole category.
+    const ratio = Math.min(model.peer_ratio_cap, Math.max(0.005, p.mcap_usd / p.tvl_usd));
     all.push(ratio);
     const list = ratiosByCategory.get(p.category) ?? [];
     list.push(ratio);
@@ -234,8 +244,11 @@ export function categoryMultiples(snapshot: Snapshot, model: ModelConstants = MO
   const global = all.length > 0 ? median(all) : 0.17;
   const byCategory = new Map<string | null, CategoryMultiple>();
   for (const [category, ratios] of ratiosByCategory) {
-    const k = model.shrink_k + Math.max(0, 3 - ratios.length) * 2;
-    const shrunk = (ratios.length * median(ratios) + k * global) / (ratios.length + k);
+    const k = model.shrink_k + Math.max(0, 3 - ratios.length) * model.shrink_small_n_penalty;
+    let shrunk = (ratios.length * median(ratios) + k * global) / (ratios.length + k);
+    // A category with fewer than three live peers has no median worth the name: cap how far
+    // above the snapshot-wide price its single rich peer may pull it.
+    if (ratios.length < 3) shrunk = Math.min(shrunk, model.small_n_multiple_cap_x * global);
     const multiple = Math.min(model.multiple_cap, Math.max(model.multiple_floor, shrunk));
     byCategory.set(category, { category, multiple: round4(multiple), peers: ratios.length });
   }
@@ -379,8 +392,8 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   if (c.includes('cdp')) return `Deposit $${capital} of ETH or a liquid staking token as collateral in ${name} on ${chain}, mint a small amount of its stablecoin against it and keep the debt open.`;
   if (c.includes('lend') || c.includes('collateral')) return `Supply $${capital} of USDC to ${name} on ${chain}, then borrow a small amount against it and repay, so both sides of the market see the wallet.`;
   if (c.includes('dex') || c.includes('yield') && c.includes('dex')) return `Provide $${capital} of liquidity to ${name}'s most active pool on ${chain}, split evenly between the pool's two assets, and keep the position open.`;
-  if (c.includes('canonical bridge') || c.includes('cross chain')) return `Bridge $${capital} of USDC from Ethereum to ${chain} through ${name}, then use the bridged funds in one app on the far side.`;
-  if (c.includes('bridge')) return `Bridge $${capital} of USDC to ${chain} through ${name} and use the bridged funds in its app instead of bridging straight back.`;
+  if (c.includes('canonical bridge') || c.includes('cross chain')) return `Use ${name}, the chain's canonical bridge, to move $${capital} of USDC to the far side, then use the bridged funds in one app there instead of bridging straight back.`;
+  if (c.includes('bridge')) return `Bridge $${capital} of USDC through ${name} to the far side and use the bridged funds in its app instead of bridging straight back.`;
   if (c.includes('liquid staking') || c.includes('restak')) return `Stake $${capital} of the chain's native staking asset through ${name} on ${chain} and hold the liquid receipt token in the same wallet.`;
   if (c.includes('staking')) return `Stake $${capital} of the chain's staking asset through ${name} and keep the staking receipt.`;
   if (c.includes('perpetual') || c.includes('derivative')) return `Deposit $${capital} of USDC as margin on ${name} and open one small hedged trade a week, keeping total volume modest and regular.`;
